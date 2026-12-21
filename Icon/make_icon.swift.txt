@@ -1,0 +1,117 @@
+// 產生液態玻璃風格的程式圖示：執行 bash build.sh icon
+import SwiftUI
+
+func rgb(_ r: Double, _ g: Double, _ b: Double) -> Color { Color(red: r, green: g, blue: b) }
+
+/// 底色：幾團柔和的光
+struct Backdrop: View {
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [rgb(0.36, 0.72, 1.0), rgb(0.20, 0.42, 0.98), rgb(0.30, 0.22, 0.86)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().fill(rgb(0.45, 0.95, 1.0)).frame(width: 520).blur(radius: 110).offset(x: -260, y: -250).opacity(0.85)
+            Circle().fill(rgb(0.78, 0.42, 1.0)).frame(width: 520).blur(radius: 120).offset(x: 270, y: 250).opacity(0.80)
+            Circle().fill(rgb(0.10, 0.30, 0.95)).frame(width: 420).blur(radius: 110).offset(x: -230, y: 260).opacity(0.7)
+        }
+        .frame(width: 824, height: 824)
+    }
+}
+
+/// 一片玻璃：折射後的底色、透光、邊緣高光、內側暗邊、落影
+struct Glass<S: Shape>: View {
+    let shape: S
+    var tint = 0.20          // 白色濃度
+    var rim: CGFloat = 7
+    var lift: CGFloat = 26   // 落影大小
+
+    var body: some View {
+        ZStack {
+            shape.fill(rgb(0.04, 0.08, 0.40).opacity(0.42)).blur(radius: lift).offset(y: lift * 0.8)
+            // 折射：把底色放大、翻轉後透過玻璃看到
+            Backdrop().scaleEffect(x: -1.25, y: -1.25).brightness(0.10).saturation(1.15).clipShape(shape)
+            shape.fill(LinearGradient(colors: [.white.opacity(tint + 0.28), .white.opacity(tint), .white.opacity(tint + 0.12)],
+                                      startPoint: .top, endPoint: .bottom))
+            // 內側的厚度感
+            shape.stroke(LinearGradient(colors: [.white.opacity(0.75), .white.opacity(0.05), .white.opacity(0.45)],
+                                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: rim * 5)
+                .blur(radius: rim * 1.9).clipShape(shape)
+            // 銳利的邊緣高光，左上最亮、右下次之
+            shape.stroke(AngularGradient(stops: [
+                .init(color: .white.opacity(0.25), location: 0), .init(color: .white.opacity(0.85), location: 0.12),
+                .init(color: .white.opacity(0.18), location: 0.32), .init(color: .white.opacity(0.95), location: 0.62),
+                .init(color: .white.opacity(0.90), location: 0.72), .init(color: .white.opacity(0.25), location: 1)],
+                center: .center), lineWidth: rim * 2).clipShape(shape)
+        }
+        .frame(width: 824, height: 824)
+    }
+}
+
+struct Pill: Shape {
+    let rect: CGRect
+    func path(in r: CGRect) -> Path { Path(roundedRect: rect, cornerRadius: rect.height / 2, style: .continuous) }
+}
+
+struct Chevron: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: 272, y: 500))
+        p.addLine(to: CGPoint(x: 412, y: 628))
+        p.addLine(to: CGPoint(x: 552, y: 500))
+        let outline = p.strokedPath(StrokeStyle(lineWidth: 104, lineCap: .round, lineJoin: .round))
+        return Path(outline.cgPath.union(CGPath(rect: .zero, transform: nil)))   // 合併重疊的部分
+    }
+}
+
+struct Icon: View {
+    let small: Bool   // 小尺寸時省略細節，保持清楚
+    private let base = RoundedRectangle(cornerRadius: 185, style: .continuous)
+
+    private func drop(_ x: CGFloat, _ opacity: Double) -> some View {
+        let d: CGFloat = small ? 100 : 88
+        return ZStack {
+            Circle().fill(LinearGradient(colors: [.white, .white.opacity(0.82)], startPoint: .top, endPoint: .bottom))
+                .shadow(color: rgb(0.05, 0.1, 0.5).opacity(0.35), radius: 10, y: 6)
+        }
+        .frame(width: d, height: d).opacity(opacity).position(x: x, y: 282)
+    }
+
+    var body: some View {
+        ZStack {
+            base.fill(rgb(0.2, 0.3, 0.9)).frame(width: 824, height: 824).shadow(color: .black.opacity(0.30), radius: 14, y: 10)
+            ZStack {
+                Backdrop()
+                Glass(shape: Pill(rect: CGRect(x: 142, y: 182, width: 540, height: 200)), rim: small ? 9 : 6)
+                drop(272, 0.38); drop(412, 0.68); drop(552, 1)
+                Glass(shape: Chevron(), tint: small ? 0.75 : 0.42, rim: small ? 9 : 6, lift: 24)
+                // 整個圖示本身也是一塊玻璃
+                base.stroke(LinearGradient(colors: [.white.opacity(0.85), .white.opacity(0.10), .white.opacity(0.10), .white.opacity(0.55)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 12)
+                base.stroke(.white.opacity(0.35), lineWidth: 40).blur(radius: 22)
+            }
+            .frame(width: 824, height: 824)
+            .clipShape(base)
+        }
+        .frame(width: 1024, height: 1024)
+    }
+}
+
+MainActor.assumeIsolated {
+    let out = CommandLine.arguments.last!
+    func save(_ image: CGImage, _ name: String) {
+        try! NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])!
+            .write(to: URL(fileURLWithPath: out).appendingPathComponent(name))
+    }
+    // 先畫大圖再縮小，模糊和光澤才會一致
+    @MainActor func master(small: Bool) -> CGImage { let r = ImageRenderer(content: Icon(small: small)); r.scale = 1; return r.cgImage! }
+    let large = master(small: false), tiny = master(small: true)
+    for size in [16, 32, 128, 256, 512] {
+        for scale in [1, 2] {
+            let px = size * scale
+            let c = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0,
+                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            c.interpolationQuality = .high
+            c.draw(px <= 64 ? tiny : large, in: CGRect(x: 0, y: 0, width: px, height: px))
+            save(c.makeImage()!, "icon_\(size)x\(size)\(scale == 2 ? "@2x" : "").png")
+        }
+    }
+}
