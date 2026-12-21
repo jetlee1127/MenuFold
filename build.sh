@@ -3,9 +3,10 @@
 # bash build.sh icon   重新產生圖示，再編譯
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="1.6"
-BUILD="7"
-APP="build/收合列.app"
+VERSION="1.7"
+BUILD="8"
+OUT="build/收合列.app"
+APP="$(mktemp -d)/收合列.app"   # 在暫存位置編譯：桌面等資料夾會加上標記，讓簽署失敗
 
 if [[ "${1:-}" == "icon" || ! -f Icon/AppIcon.icns ]]; then
   SET="$(mktemp -d)/AppIcon.iconset"
@@ -15,9 +16,8 @@ if [[ "${1:-}" == "icon" || ! -f Icon/AppIcon.icns ]]; then
   cp "$SET/icon_512x512.png" Icon/預覽.png
 fi
 
-rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp Icon/AppIcon.icns "$APP/Contents/Resources/"
+cp -X Icon/AppIcon.icns "$APP/Contents/Resources/"
 swiftc -O -swift-version 5 -target "$(uname -m)-apple-macosx14.0" Sources/*.swift -o "$APP/Contents/MacOS/MenuFold"
 cat > "$APP/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
@@ -38,5 +38,11 @@ cat > "$APP/Contents/Info.plist" <<P
 </dict></array>
 </dict></plist>
 P
-codesign --force --sign - "$APP"
-echo "完成：$APP（$VERSION）"
+codesign --force --options runtime --sign - "$APP"   # runtime：強化保護，擋下外來程式碼混入
+codesign --verify --strict "$APP"
+
+mkdir -p build
+rm -rf "$OUT"
+ditto "$APP" "$OUT"
+ditto -c -k --keepParent --norsrc --noextattr "$APP" "build/MenuFold-$VERSION.zip"
+echo "完成：$OUT、build/MenuFold-$VERSION.zip（$VERSION）"

@@ -60,7 +60,7 @@ bash build.sh icon
 | `Sources/MenuBarItems.swift` | 讀取、搬動、打開選單列圖示 |
 | `Sources/ItemPanel.swift` | 清單畫面與拖曳 |
 | `Icon/` | 圖示原始碼、成品與預覽 |
-| `build/` | 編譯好的程式（執行 `bash build.sh` 後產生） |
+| `build/` | 編譯好的程式與下載用壓縮檔（執行 `bash build.sh` 後產生） |
 
 ## 運作原理
 
